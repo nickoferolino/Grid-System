@@ -6,6 +6,11 @@ public class GhostController
 
     public void Create(GameObject prefab)
     {
+        if (ghostObject != null)
+        {
+            GameObject.Destroy(ghostObject);
+        }
+            
         ghostObject = GameObject.Instantiate(prefab);
         ghostObject.GetComponent<Collider>().enabled = false;
 

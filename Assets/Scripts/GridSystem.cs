@@ -1,32 +1,38 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class GridSystem
+public class GridSystem : MonoBehaviour
 {
-    public float gridSize = 1f;
-    private HashSet<Vector3> occupiedPositions = new HashSet<Vector3>();
+    public float CellSize { get; private set; } = 1f;
 
-    public Vector3 GetSnappedPosition(Vector3 worldPos)
+    private Dictionary<Vector2Int, GameObject> placedObjects = new Dictionary<Vector2Int, GameObject>();
+
+    public Vector2Int WorldToCell(Vector3 worldPos)
+    {
+        int x = Mathf.FloorToInt(worldPos.x / CellSize);
+        int z = Mathf.FloorToInt(worldPos.z / CellSize);
+        return new Vector2Int(x, z);
+    }
+
+    public Vector3 CellToWorld(Vector2Int cell)
     {
         return new Vector3(
-            Mathf.Round(worldPos.x / gridSize) * gridSize,
-            0,
-            Mathf.Round(worldPos.z / gridSize) * gridSize
+            cell.x * CellSize + CellSize * 0.5f,
+            0f,
+            cell.y * CellSize + CellSize * 0.5f
         );
     }
 
-    public bool IsOccupied(Vector3 position)
+    public void PlaceObject(List<Vector2Int> cells, GameObject obj)
     {
-        return occupiedPositions.Contains(position);
+        foreach (var c in cells)
+        {
+            placedObjects[c] = obj;
+        }
     }
 
-    public void Occupy(Vector3 position)
+    public bool IsCellOccupied(Vector2Int cell)
     {
-        occupiedPositions.Add(position);
-    }
-
-    public void Free(Vector3 position)
-    {
-        occupiedPositions.Remove(position);
+        return placedObjects.ContainsKey(cell);
     }
 }

@@ -1,100 +1,138 @@
-using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine;
+
 public class PlacementManager : MonoBehaviour
 {
-    public List<GameObject> placeableObjects;
-    int objectIndex = 0;
-    public float gridSize = 1f;
+    public GridSystem grid;
+    public PlacementShape currentShape;
 
-    private GridSystem gridSystem;
-    private GhostController ghost;
+    public GameObject previewPrefab;
+    private GameObject previewObj;
+  
+
+    private int rotation = 0;
 
     void Start()
     {
-        gridSystem = new GridSystem();
-        gridSystem.gridSize = gridSize;
-        ghost = new GhostController();
-
-        ghost.Create(placeableObjects[objectIndex]);
-
+        previewObj = Instantiate(previewPrefab);
     }
 
     void Update()
     {
-        HandleSelection();
-        UpdateGhost();
-        HandleInput();
+        HandleRotation();
+        HandlePlacement();
+        UpdatePreview();
     }
 
-    void HandleSelection()
+    void HandleRotation()
     {
-        if (Input.GetKeyDown(KeyCode.Alpha1))
-            SetObjectIndex(0);
-
-        if (Input.GetKeyDown(KeyCode.Alpha2))
-            SetObjectIndex(1);
-
-        if (Input.GetKeyDown(KeyCode.Alpha3))
-            SetObjectIndex(2);
-    }
-    void SetObjectIndex(int index)
-    {
-        if (index >= placeableObjects.Count)
-            return;
-
-        objectIndex = index;
-        ghost.Create(placeableObjects[objectIndex]);
-    }
-    void UpdateGhost()
-    {
-        Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
-
-        if (Physics.Raycast(ray, out RaycastHit hit))
+        if (Input.GetKeyDown(KeyCode.R))
         {
-            Vector3 pos = gridSystem.GetSnappedPosition(hit.point);
-            ghost.SetPosition(pos);
-
-            if (gridSystem.IsOccupied(pos))
-                ghost.SetColor(Color.red);
-            else
-                ghost.SetColor(Color.green);
+            rotation++;
         }
     }
 
-
-
-    void HandleInput()
+    void HandlePlacement()
     {
         if (Input.GetMouseButtonDown(0))
-            TryPlace();
-
-        if (Input.GetMouseButtonDown(1))
-            TryRemove();
-    }
-
-    void TryPlace()
-    {
-        Vector3 pos = ghost.GetPosition();
-
-        if (!gridSystem.IsOccupied(pos))
         {
-            Instantiate(placeableObjects[objectIndex], pos, Quaternion.identity);
-            gridSystem.Occupy(pos);
+            Vector2Int baseCell = GetMouseCell();
+            var cells = GetTransformedCells(baseCell);
+
+            if (CanPlace(cells))
+            {
+                PlaceShape(baseCell, cells);
+            }
         }
     }
 
-    void TryRemove()
+    void PlaceShape(Vector2Int baseCell, List<Vector2Int> cells)
+    {
+        // ?? Get center offset from shape
+        Vector2 offset = currentShape.GetCenterOffset();
+
+        // Rotate offset
+        Vector2Int rotatedOffset = GridUtils.Rotate(
+            new Vector2Int(Mathf.RoundToInt(offset.x), Mathf.RoundToInt(offset.y)),
+            rotation
+        );
+
+        // Compute world position
+        Vector3 worldPos = grid.CellToWorld(baseCell + rotatedOffset);
+
+        // Spawn object
+        GameObject obj = Instantiate(
+            currentShape.prefab,
+            worldPos,
+            Quaternion.Euler(0, rotation * 90, 0)
+        );
+
+        // Register cells
+        grid.PlaceObject(cells, obj);
+    }
+
+    void UpdatePreview()
+    {
+        Vector2Int baseCell = GetMouseCell();
+        var cells = GetTransformedCells(baseCell);
+
+        bool valid = CanPlace(cells);
+
+        UpdatePreviewVisual(cells, valid);
+    }
+
+    Vector2Int GetMouseCell()
     {
         Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
 
         if (Physics.Raycast(ray, out RaycastHit hit))
         {
-            if (hit.collider.CompareTag("Box"))
-            {
-                Vector3 pos = hit.collider.transform.position;
-                Destroy(hit.collider.gameObject);
-                gridSystem.Free(pos);
-            }
+            return grid.WorldToCell(hit.point);
+        }
+
+        return Vector2Int.zero;
+    }
+
+    List<Vector2Int> GetTransformedCells(Vector2Int baseCell)
+    {
+        List<Vector2Int> result = new List<Vector2Int>();
+
+        foreach (var cell in currentShape.cells)
+        {
+            var rotated = GridUtils.Rotate(cell, rotation);
+            result.Add(baseCell + rotated);
+        }
+
+        return result;
+    }
+
+    bool CanPlace(List<Vector2Int> cells)
+    {
+        foreach (var c in cells)
+        {
+            if (grid.IsCellOccupied(c))
+                return false;
+        }
+        return true;
+    }
+    void UpdatePreviewVisual(List<Vector2Int> cells, bool valid)
+    {
+        foreach (Transform child in previewObj.transform)
+            Destroy(child.gameObject);
+
+        foreach (var cell in cells)
+        {
+            Vector3 pos = grid.CellToWorld(cell);
+
+            GameObject tile = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            tile.transform.position = pos + Vector3.up * 0.01f;
+            tile.transform.rotation = Quaternion.Euler(90, 0, 0);
+            tile.transform.localScale = Vector3.one * grid.CellSize;
+
+            var renderer = tile.GetComponent<Renderer>();
+            renderer.material.color = valid ? Color.green : Color.red;
+
+            tile.transform.SetParent(previewObj.transform);
         }
     }
 }
